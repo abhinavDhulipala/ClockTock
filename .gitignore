@@ -1,0 +1,21 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+
+# Android Studio
+.idea/
+*.iml
+
+# Release signing. CI gets these from GitHub secrets (see .github/workflows/release.yml).
+/keystores/
+keystore.properties
+*.jks
+
+# Model and Java runtime for LocalModelTest (see README)
+/models/
+
+.DS_Store

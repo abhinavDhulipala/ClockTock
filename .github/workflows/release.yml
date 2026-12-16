@@ -1,0 +1,73 @@
+name: Release
+
+# Only a version tag (vX.Y.Z) builds and publishes an APK. Pushing to main doesn't.
+#   git tag v1.0.1 && git push origin v1.0.1
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Derive version name/code from tag
+        # versionCode = major*10000 + minor*100 + patch. It has to go up with every release, or
+        # Android won't install the new version over the old one.
+        run: |
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$ ]]; then
+            echo "Tag \"$TAG\" isn't of the form vX.Y.Z" >&2
+            exit 1
+          fi
+          CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          echo "Version ${TAG#v} (versionCode $CODE)"
+          echo "VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Restore release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          mkdir -p keystores
+          echo "$KEYSTORE_BASE64" | base64 -d > keystores/clocktock-release.jks
+          cat > keystore.properties <<EOF
+          RELEASE_STORE_FILE=keystores/clocktock-release.jks
+          RELEASE_STORE_PASSWORD=$STORE_PASSWORD
+          RELEASE_KEY_ALIAS=$KEY_ALIAS
+          RELEASE_KEY_PASSWORD=$KEY_PASSWORD
+          EOF
+
+      - name: Build signed release APK
+        run: >
+          ./gradlew assembleRelease
+          -PclocktockVersionName="$VERSION_NAME"
+          -PclocktockVersionCode="$VERSION_CODE"
+
+      - name: Rename APK for the release
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/ClockTock-$TAG.apk"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/ClockTock-${{ github.ref_name }}.apk
+          generate_release_notes: true
