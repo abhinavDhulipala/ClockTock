@@ -79,9 +79,12 @@ class UnderstandingTest {
     }
 
     @Test fun `questions about alarms only ever read`() {
-        for (said in listOf("how many alarms do i have", "show me my active alarms", "what alarms are on", "do i have an alarm at 7 am"))
+        for (said in listOf("how many alarms do i have", "show me my active alarms", "what alarms are on", "do i have an alarm at 7 am",
+            "alarms for tomorrow", "what alarms do i have set for tomorrow", "is my alarm set", "when do i wake up tomorrow", "my alarm tomorrow"))
             assertTrue(said, asksAboutAlarms(said))
-        for (said in listOf("set an alarm", "delete my 7 am alarm", "wake me when it is 7", "turn off any alarms", "how long is left"))
+        for (said in listOf("set an alarm", "delete my 7 am alarm", "wake me when it is 7", "turn off any alarms", "how long is left",
+            "set alarms for 6 and 7 am", "do i have to set an alarm", "can i set my alarm for 7", "new alarms", "my alarm should be 7 am", "wake me up tomorrow",
+            "i set alarms for 6 am", "will you wake me up at 7"))
             assertTrue(said, !asksAboutAlarms(said))
     }
 

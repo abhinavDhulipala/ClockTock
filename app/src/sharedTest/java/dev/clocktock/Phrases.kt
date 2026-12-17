@@ -10,7 +10,7 @@ data class Phrase(val said: String, val timers: List<Timer>, val expected: List<
         val (forAlarms, forTimers) = commands.partition { it.action.isAlarm }
         return listOf(
             execute(forTimers.map { it.copy(label = it.label.lowercase()) }, timers, Phrases.now),
-            forAlarms.map { it.action to it.alarm?.let { a -> plan(a.copy(label = a.label.lowercase()), Phrases.tuesdayNight) } },
+            forAlarms.map { Triple(it.action, it.day, it.alarm?.let { a -> plan(a.copy(label = a.label.lowercase()), Phrases.tuesdayNight) }) },
         )
     }
 }
@@ -33,6 +33,8 @@ object Phrases {
     private fun alarm(
         hour: Int?, minute: Int = 0, pm: Boolean? = null, day: String = "", every: Set<DayOfWeek> = setOf(), label: String = "",
     ) = Command(Action.SET_ALARM, alarm = AlarmRequest(hour, minute, pm, day, every, label))
+
+    private fun alarmsOn(day: String) = Command(Action.LIST_ALARMS, day = day)
 
     // None of these wordings appear in the prompts' examples.
     val all = listOf(
@@ -112,7 +114,7 @@ object Phrases {
         Phrase("set alarms for 6 am and 6:30 am", listOf(), listOf(alarm(6, pm = false), alarm(6, 30, pm = false))),
         Phrase("every tuesday and thursday at 4 pm for practice", listOf(), listOf(alarm(4, pm = true, every = setOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY), label = "practice"))),
         Phrase("turn my 6 am alarm off", listOf(), listOf(Command(Action.CANCEL_ALARM))),
-        Phrase("do I have any alarms tomorrow", listOf(), listOf(Command(Action.LIST_ALARMS))),
+        Phrase("do I have any alarms tomorrow", listOf(), listOf(alarmsOn("tomorrow"))),
         // A second unseen batch, added after the checks against the user's own words.
         Phrase("i need a timer for 35 minutes", listOf(), listOf(start(35))),
         Phrase("pizza timer fifteen minutes", listOf(), listOf(start(15, "pizza"))),
@@ -148,5 +150,19 @@ object Phrases {
         Phrase("weekday alarm at 6:50 am", listOf(), listOf(alarm(6, 50, pm = false, every = weekdays))),
         Phrase("10 minutes for tea and an alarm for 6 am", listOf(), listOf(start(10, "tea"), alarm(6, pm = false))),
         Phrase("delete the 9 am alarm", listOf(), listOf(Command(Action.CANCEL_ALARM))),
+        // Asking about one day's alarms, which v1.0.0 got wrong.
+        Phrase("what are my alarms for tomorrow", listOf(), listOf(alarmsOn("tomorrow"))),
+        Phrase("alarms for tomorrow", listOf(eggs), listOf(alarmsOn("tomorrow"))),
+        Phrase("tell me my alarms for tomorrow", listOf(), listOf(alarmsOn("tomorrow"))),
+        Phrase("what alarms do i have set for tomorrow", listOf(), listOf(alarmsOn("tomorrow"))),
+        Phrase("is my alarm set for tomorrow", listOf(), listOf(alarmsOn("tomorrow"))),
+        Phrase("what time is my alarm set for tomorrow", listOf(), listOf(alarmsOn("tomorrow"))),
+        Phrase("tomorrow's alarms", listOf(), listOf(alarmsOn("tomorrow"))),
+        Phrase("what time am i waking up tomorrow", listOf(), listOf(alarmsOn("tomorrow"))),
+        Phrase("when do i wake up on friday", listOf(), listOf(alarmsOn("friday"))),
+        Phrase("do i have an alarm tonight", listOf(), listOf(alarmsOn("today"))),
+        Phrase("set my alarm for 6 am tomorrow", listOf(), listOf(alarm(6, pm = false, day = "tomorrow"))),
+        Phrase("can you set alarms for 5 am and 5:30 am", listOf(), listOf(alarm(5, pm = false), alarm(5, 30, pm = false))),
+        Phrase("i want to wake up at 7 am tomorrow", listOf(), listOf(alarm(7, pm = false, day = "tomorrow"))),
     )
 }

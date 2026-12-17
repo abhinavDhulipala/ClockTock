@@ -55,6 +55,31 @@ class ClockReaderTest {
         assertEquals("no overlap", listOf(gym, meds), joinPages(listOf(gym), listOf(meds)))
     }
 
+    private val tuesdayNight = Phrases.tuesdayNight
+
+    @Test fun `answers for one day`() {
+        val flight = ClockAlarm(5, 15, "flight", "Fri, Dec 18", on = true)
+        val early = ClockAlarm(6, 0, "", "Every day", on = true)
+        val all = listOf(gym, work, meds, flight, early)
+        assertEquals("You have 3 alarms tomorrow: 6:00 AM; 6:45 AM (gym); 7:00 PM. Turned off: 8:30 AM.", describeDay(all, "tomorrow", tuesdayNight))
+        assertEquals("You have 2 alarms on Friday: 5:15 AM (flight); 6:00 AM. Turned off: 8:30 AM.", describeDay(all, "friday", tuesdayNight))
+        assertEquals("already rang today", "You have no alarms today. Turned off: 8:30 AM.", describeDay(all, "today", tuesdayNight))
+        assertEquals("You have 1 alarm on Saturday: 6:00 AM.", describeDay(all, "saturday", tuesdayNight))
+        assertEquals(
+            "You have no alarms tomorrow. Clock doesn't say which day these ring: 9:00 AM.",
+            describeDay(listOf(ClockAlarm(9, 0, "", "", on = true)), "tomorrow", tuesdayNight),
+        )
+    }
+
+    @Test fun `notices a list that can't be right`() {
+        val next = tuesdayNight.plusDays(1).withHour(6).withMinute(45)
+        assertEquals(true, isWhole(listOf(work, gym), next))
+        assertEquals("nothing found, but Clock has one", false, isWhole(listOf(), next))
+        assertEquals("switched off in the list", false, isWhole(listOf(gym.copy(on = false)), next))
+        assertEquals("snoozed until a later time", true, isWhole(listOf(meds.copy(schedule = "Snoozed until 6:45 AM")), next))
+        assertEquals("no alarms at all", true, isWhole(listOf(), null))
+    }
+
     @Test fun `sums up`() {
         assertEquals("You have 3 alarms in Clock, 2 on: 6:45 AM (gym, Tomorrow); 7:00 PM (Tomorrow). Off: 8:30 AM.", describeClock(listOf(gym, work, meds)))
         assertEquals("You have 1 alarm in Clock, all off.", describeClock(listOf(work)))

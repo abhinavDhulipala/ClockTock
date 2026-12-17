@@ -27,13 +27,17 @@ enum class Action {
     val isAlarm get() = this >= SET_ALARM
 }
 
-/** [targets] holds timer ids, or null when the user did not say which timer they meant. */
+/**
+ * [targets] holds timer ids, or null when the user did not say which timer they meant. [day] is the
+ * day a question about alarms is about, like "tomorrow" or "friday", or blank for all of them.
+ */
 data class Command(
     val action: Action,
     val targets: List<Int>? = null,
     val durationMs: Long = 0,
     val label: String = "",
     val alarm: AlarmRequest? = null,
+    val day: String = "",
 )
 
 /** [isQuestion] means the next thing the user says answers [reply]. */
