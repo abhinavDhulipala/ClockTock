@@ -22,10 +22,13 @@ suspend fun understand(
         commands += checkedAgainst(parts.timers, withSaidDurations(parts.timers, forTimers), timers, isAnswer)
     }
     if (parts.alarms.isNotBlank()) {
-        commands += if (asksAboutAlarms(parts.alarms)) listOf(Command(Action.LIST_ALARMS))
+        commands += if (asksAboutAlarms(parts.alarms)) listOf(Command(Action.LIST_ALARMS, day = dayAsked(parts.alarms)))
         else parseCommands(ask(ALARM_INSTRUCTION, alarmPrompt(parts.alarms)), timers)
             .filter { it.action.isAlarm }
-            .map { it.copy(alarm = it.alarm?.checkedAgainst(parts.alarms)) }
+            .map {
+                if (it.action == Action.LIST_ALARMS) it.copy(day = dayAsked(parts.alarms))
+                else it.copy(alarm = it.alarm?.checkedAgainst(parts.alarms))
+            }
     }
     return commands
 }
@@ -143,11 +146,26 @@ fun split(said: String, ringing: Boolean = false): Parts {
 }
 
 private val QUESTION = Regex("""\b(how many|what|what's|whats|which|when|when's|show|list|see|check|do i have|did i|are there|is there|any)\b""")
-private val CHANGE = Regex("""\b(set|make|add|create|cancel|delete|remove|clear|wake|turn|stop|change|move)\b""")
+private val CHANGE = Regex("""\b(set|make|add|create|new|cancel|delete|remove|clear|wake|turn|stop|change|move)\b""")
+/** "Alarms set for tomorrow" and "when do I wake up" ask about alarms. "Set an alarm" and "wake me" don't. */
+private val NOT_A_CHANGE = Regex(
+    """\bdid i set\b|\b(have|is|are|i've|i|alarms?|any|already) set\b(?! (an?|the|my|another|alarms?)\b)|\b(do|will|should) i (wake|get) up\b"""
+)
+private val ASKS_ABOUT_WAKING = Regex("""\b(when|what time|how early|am i|do i|will i)\b.*\b(wak(e|ing)|get(ting)?) up\b""")
+private val NAMES_ALARMS = Regex("""\balarms\b|\bmy alarm\b|\b(today|tonight|tomorrow|day)'?s alarm\b""")
 
 /** "How many alarms do I have?" Only ever reads, so it is safe to answer without the model. */
-fun asksAboutAlarms(said: String) =
-    ALARM_WORD.containsMatchIn(said) && QUESTION.containsMatchIn(said) && !CHANGE.containsMatchIn(said.replace("did i set", "did i"))
+fun asksAboutAlarms(said: String): Boolean {
+    if (CHANGE.containsMatchIn(said.replace(NOT_A_CHANGE, ""))) return false
+    return ASKS_ABOUT_WAKING.containsMatchIn(said) || ALARM_WORD.containsMatchIn(said) &&
+        (QUESTION.containsMatchIn(said) || NAMES_ALARMS.containsMatchIn(said) && !TIME_OF_DAY.containsMatchIn(said))
+}
+
+private val ONE_DAY = Regex("""\b(today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:'?s)?\b""")
+
+/** The day a question is about. Blank if it names none, or more than one. */
+fun dayAsked(said: String): String =
+    ONE_DAY.findAll(said).map { it.groupValues[1].replace("tonight", "today") }.distinct().singleOrNull().orEmpty()
 
 enum class HalfOfDay { AM, PM, BOTH, UNSAID }
 

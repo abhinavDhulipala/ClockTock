@@ -7,6 +7,8 @@ import android.provider.AlarmClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.ZonedDateTime
 
 /** An alarm as Google Clock shows it. [schedule] is Clock's own wording, like "Tomorrow" or "Mon, Tue". */
 data class ClockAlarm(val hour: Int, val minute: Int, val label: String, val schedule: String, val on: Boolean) {
@@ -115,6 +117,67 @@ fun describeClock(alarms: List<ClockAlarm>): String {
     }
 }
 
+private val MONTH_DAY = Regex("""\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})\b""")
+private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+/** Whether the alarm will ring on [date], going by Clock's wording. Null if that doesn't say. */
+fun ClockAlarm.ringsOn(date: LocalDate, now: ZonedDateTime): Boolean? {
+    if (!on) return false
+    val words = schedule.lowercase()
+    val today = now.toLocalDate()
+    val monthDay = MONTH_DAY.find(words)
+    val onDate = when {
+        Regex("^(snoozed|skipp|paused|not scheduled)").containsMatchIn(words) -> return null
+        words.startsWith("today") -> date == today
+        words.startsWith("tomorrow") -> date == today.plusDays(1)
+        monthDay != null -> MONTHS.indexOf(monthDay.groupValues[1]) + 1 == date.monthValue && monthDay.groupValues[2].toInt() == date.dayOfMonth
+        daysIn(words).isNotEmpty() -> date.dayOfWeek in daysIn(words)
+        else -> return null
+    }
+    return onDate && date.atTime(hour, minute).atZone(now.zone) > now
+}
+
+/** Answers "what are my alarms for tomorrow" from Clock's list. */
+fun describeDay(alarms: List<ClockAlarm>, day: String, now: ZonedDateTime): String {
+    val date = dateOf(day, now)
+    val name = dayName(date.atStartOfDay(now.zone), now)
+    fun list(some: List<ClockAlarm>) = some.sortedBy { it.hour * 60 + it.minute }
+        .joinToString("; ") { clockTime(it.hour, it.minute) + if (it.label.isBlank()) "" else " (${it.label})" }
+
+    val ringing = alarms.filter { it.ringsOn(date, now) == true }
+    val unclear = alarms.filter { it.ringsOn(date, now) == null }
+    val off = alarms.filter { !it.on && date.dayOfWeek in daysIn(it.schedule.lowercase()) }
+    return listOfNotNull(
+        when (ringing.size) {
+            0 -> "You have no alarms $name."
+            1 -> "You have 1 alarm $name: ${list(ringing)}."
+            else -> "You have ${ringing.size} alarms $name: ${list(ringing)}."
+        },
+        if (off.isEmpty()) null else "Turned off: ${list(off)}.",
+        if (unclear.isEmpty()) null else "Clock doesn't say which day these ring: ${unclear.joinToString("; ") { it.describe() }}.",
+    ).joinToString(" ")
+}
+
+/** False when Android says Clock's next alarm is one that the list doesn't have. */
+fun isWhole(alarms: List<ClockAlarm>, nextInClock: ZonedDateTime?) = nextInClock == null || alarms.any {
+    it.on && (it.hour == nextInClock.hour && it.minute == nextInClock.minute || it.schedule.startsWith("snoozed", ignoreCase = true))
+}
+
+private val AccessibilityNodeInfo.hasSwitchRole
+    get() = extras.getCharSequence("AccessibilityNodeInfo.roleDescription")?.toString().equals("switch", ignoreCase = true)
+
+/** Copies an element of the screen. In Compose layouts, only a nameless child says that a switch is one. */
+fun AccessibilityNodeInfo.copyOut(): ScreenNode {
+    val inside = (0 until childCount).mapNotNull(::getChild)
+    return ScreenNode(
+        text = text?.toString().orEmpty(),
+        description = contentDescription?.toString().orEmpty(),
+        isSwitch = isCheckable && (className?.endsWith("Switch") == true || hasSwitchRole || inside.any { it.hasSwitchRole }),
+        isOn = checked == AccessibilityNodeInfo.CHECKED_STATE_TRUE,
+        children = inside.map { it.copyOut() },
+    )
+}
+
 /**
  * Reads the alarm list off Google Clock's screen, since Android has no other way to get it. Runs
  * only inside [read], which is only called when the user asks. It scrolls, and never taps.
@@ -134,14 +197,6 @@ class ClockReader : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun clockScreen(): AccessibilityNodeInfo? = rootInActiveWindow?.takeIf { it.packageName == CLOCK }
-
-    private fun AccessibilityNodeInfo.copyOut(): ScreenNode = ScreenNode(
-        text = text?.toString().orEmpty(),
-        description = contentDescription?.toString().orEmpty(),
-        isSwitch = isCheckable && className?.endsWith("Switch") == true,
-        isOn = checked == AccessibilityNodeInfo.CHECKED_STATE_TRUE,
-        children = (0 until childCount).mapNotNull { getChild(it)?.copyOut() },
-    )
 
     /** The list that scrolls the alarms, not some other scrolling area. */
     private fun AccessibilityNodeInfo.alarmList(): AccessibilityNodeInfo? {
@@ -184,7 +239,7 @@ class ClockReader : AccessibilityService() {
     }
 
     companion object {
-        private const val CLOCK = "com.google.android.deskclock"
+        const val CLOCK = "com.google.android.deskclock"
         private const val MAX_PAGES = 30
         private var instance: ClockReader? = null
 

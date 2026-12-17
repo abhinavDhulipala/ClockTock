@@ -60,11 +60,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         input = ""
         thinking = true
         viewModelScope.launch {
-            val said = unanswered?.let { "$it. $text" } ?: text
+            // A question about alarms is a new request, even if the assistant was waiting for an answer.
+            val isAnswer = unanswered != null && !asksAboutAlarms(text.lowercase())
+            val said = if (isAnswer) "$unanswered. $text" else text
             try {
-                val commands = nano.interpret(
-                    said, TimerStore.timers.value, System.currentTimeMillis(), isAnswer = unanswered != null,
-                )
+                val commands = nano.interpret(said, TimerStore.timers.value, System.currentTimeMillis(), isAnswer)
                 val outcome = act(commands)
                 reply = outcome.reply
                 unanswered = said.takeIf { outcome.isQuestion }
@@ -96,8 +96,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (plan is AlarmPlan.Refuse) replies += plan.why
         }
-        if (forAlarms.any { it.action == Action.LIST_ALARMS }) {
-            replies += if (ClockReader.isAllowed) readClock() else AlarmBook.summary(now)
+        forAlarms.find { it.action == Action.LIST_ALARMS }?.let {
+            replies += if (ClockReader.isAllowed) readClock(it.day)
+            else AlarmBook.summary(now, it.day) + " There may be more in Clock. To list them, tap “See every alarm in Clock”."
         }
         if (forAlarms.any { it.action == Action.CANCEL_ALARM }) {
             replies += "I can't change an alarm once it's set. Tap Open Clock to turn it off."
@@ -105,11 +106,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return Outcome(TimerStore.timers.value, replies.joinToString(" "))
     }
 
-    private suspend fun readClock(): String {
+    private suspend fun readClock(day: String = ""): String {
         val alarms = open?.let { ClockReader.read(it) }
-            ?: return "I couldn't read the alarms in Clock. Tap Open Clock to see them."
-        inClock = ClockList(alarms, ZonedDateTime.now())
-        return describeClock(alarms)
+        val now = ZonedDateTime.now()
+        if (alarms == null || !isWhole(alarms, AlarmBook.nextInClock(now))) {
+            inClock = null
+            return "I couldn't read the full list in Clock. ${AlarmBook.summary(now, day)} Tap Open Clock to see the rest."
+        }
+        inClock = ClockList(alarms, now)
+        return if (day.isEmpty()) describeClock(alarms) else describeDay(alarms, day, now)
     }
 
     fun checkClock() {

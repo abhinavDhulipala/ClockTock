@@ -14,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -34,6 +35,10 @@ data class Alarm(val hour: Int, val minute: Int, val days: Set<DayOfWeek>, val l
     fun next(now: ZonedDateTime): ZonedDateTime? =
         if (days.isEmpty()) Instant.ofEpochMilli(onceAt).atZone(now.zone).takeIf { it > now }
         else occurrences(hour, minute, now).first { it.dayOfWeek in days }
+
+    fun ringsOn(date: LocalDate, now: ZonedDateTime) =
+        if (days.isEmpty()) next(now)?.toLocalDate() == date
+        else date.dayOfWeek in days && date.atTime(hour, minute).atZone(now.zone) > now
 
     fun describe(now: ZonedDateTime): String {
         val time = clockTime(hour, minute)
@@ -63,6 +68,16 @@ fun dayName(time: ZonedDateTime, now: ZonedDateTime): String = when (time.toLoca
     now.toLocalDate() -> "today"
     now.toLocalDate().plusDays(1) -> "tomorrow"
     else -> "on " + time.format(DateTimeFormatter.ofPattern("EEEE", Locale.US))
+}
+
+/** The date meant by "today", "tomorrow" or a weekday. */
+fun dateOf(day: String, now: ZonedDateTime): LocalDate {
+    val today = now.toLocalDate()
+    return when (day) {
+        "today" -> today
+        "tomorrow" -> today.plusDays(1)
+        else -> (0L..6L).map(today::plusDays).first { it.dayOfWeek.name.equals(day, ignoreCase = true) }
+    }
 }
 
 /** The next eight days' [hour]:[minute] that are still to come. */
@@ -188,27 +203,34 @@ object AlarmBook {
         return time.takeIf { state.value.none { alarm -> alarm.next(now) == time } }
     }
 
+    /** The next alarm Clock itself has scheduled, to check its list against. */
+    fun nextInClock(now: ZonedDateTime): ZonedDateTime? =
+        nextOnPhone?.takeIf { it.showIntent?.creatorPackage == ClockReader.CLOCK }
+            ?.let { Instant.ofEpochMilli(it.triggerTime).atZone(now.zone) }
+
     fun forget(alarm: Alarm) = save(state.value - alarm)
 
     fun dropFinished(now: ZonedDateTime) {
         if (state.value.any { it.next(now) == null }) save(state.value.filter { it.next(now) != null })
     }
 
-    fun summary(now: ZonedDateTime): String {
-        val set = state.value.filter { it.next(now) != null }.sortedBy { it.next(now) }.map {
+    /** What is known without reading Clock: alarms set here, and the phone's next one. */
+    fun summary(now: ZonedDateTime, day: String = ""): String {
+        val date = if (day.isEmpty()) null else dateOf(day, now)
+        val on = if (date == null) "" else " " + dayName(date.atStartOfDay(now.zone), now)
+        val set = state.value.filter { it.next(now) != null && (date == null || it.ringsOn(date, now)) }.sortedBy { it.next(now) }.map {
             val label = if (it.label.isBlank()) "" else " for ${it.label}"
             it.describe(now) + label + if (isOff(it, now)) " (off or skipped in Clock)" else ""
         }
         val mine = when (set.size) {
-            0 -> "You haven't set any alarms here."
-            1 -> "You have 1 alarm set here: ${set.single()}."
-            else -> "You have ${set.size} alarms set here: ${set.joinToString("; ")}."
+            0 -> if (date == null) "You haven't set any alarms here." else "None set here for${on.removePrefix(" on")}."
+            1 -> "You have 1 alarm set here$on: ${set.single()}."
+            else -> "You have ${set.size} alarms set here$on: ${set.joinToString("; ")}."
         }
         val other = nextFromElsewhere(now)?.let {
             "The phone's next alarm is ${clockTime(it.hour, it.minute)} ${dayName(it, now)}."
         }
-        return listOfNotNull(mine, other, "To count the rest, I need access to Clock: tap “See every alarm in Clock”.")
-            .joinToString(" ")
+        return listOfNotNull(other, mine).joinToString(" ")
     }
 
     private fun save(alarms: List<Alarm>) {
