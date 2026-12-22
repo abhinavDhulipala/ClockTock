@@ -30,6 +30,21 @@ Android blocks this permission for apps installed from a file until you unlock i
 2. Open Settings > Apps > ClockTock, tap the three dots, and choose **Allow restricted settings**.
 3. Repeat step 1 and turn ClockTock on.
 
+### Opening it by holding Home
+
+ClockTock can be your phone's digital assistant, so that holding Home opens it already listening.
+This replaces Gemini there, and "Hey Google" stops working. Gemini itself is still in its app.
+
+1. Settings > Apps > Default apps > Digital assistant app > Default digital assistant app: choose
+   **ClockTock**.
+2. Pixels use holding Home for Circle to Search. To turn that off, go to Settings > System >
+   Navigation mode, tap the gear, and turn off **Hold Home to search** (or **Hold handle to search**
+   with gesture navigation).
+3. Android warns that an assistant can read your screen. ClockTock doesn't use that, so on the
+   Digital assistant app page you can turn off **Use text from screen** and **Use screenshot**.
+4. Optional: to open it with the power button too, go to Settings > System > Gestures > Press & hold
+   power button and choose **Digital assistant**.
+
 ## Build
 
 Needs JDK 17 and the Android SDK.
