@@ -71,6 +71,26 @@ class ClockReaderTest {
         )
     }
 
+    /** One card as Google Clock 9.3 on a Pixel 10 Pro XL shows it, from a capture on 21 Dec 2026. */
+    @Test fun `reads Clock 9_3`() {
+        fun card(header: ScreenNode, time: String, on: Boolean) = box(
+            box(box(header), text(""), text("$time\u200aAM", "$time\u200aAM"), switch(on, "$time AM alarm")),
+        )
+        val screen = box(
+            box(text("Alarms"), text("", "More options")),
+            box(
+                card(text("Not scheduled"), "6:15", on = false),
+                card(text("Mon-Fri", "Monday to Friday"), "8:30", on = true),
+                card(text("Friday"), "10:20", on = true),
+            ),
+            box(text("", "Alarms"), text("", "World Clock"), text("", "Timers")),
+        )
+        val alarms = parseClock(screen)
+        assertEquals(listOf("6:15 AM", "8:30 AM", "10:20 AM"), alarms.map { clockTime(it.hour, it.minute) })
+        assertEquals("You have 1 alarm tomorrow: 8:30 AM.", describeDay(alarms, "tomorrow", tuesdayNight))
+        assertEquals("You have 2 alarms on Friday: 8:30 AM; 10:20 AM.", describeDay(alarms, "friday", tuesdayNight))
+    }
+
     @Test fun `notices a list that can't be right`() {
         val next = tuesdayNight.plusDays(1).withHour(6).withMinute(45)
         assertEquals(true, isWhole(listOf(work, gym), next))

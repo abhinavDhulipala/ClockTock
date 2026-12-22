@@ -107,8 +107,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun readClock(day: String = ""): String {
-        val alarms = open?.let { ClockReader.read(it) }
-        val now = ZonedDateTime.now()
+        var now = ZonedDateTime.now()
+        var alarms: List<ClockAlarm>? = null
+        // Reading sometimes fails on the user's phone without an obvious cause, so try twice.
+        for (attempt in 1..2) {
+            alarms = open?.let { ClockReader.read(it) }
+            now = ZonedDateTime.now()
+            if (alarms != null && isWhole(alarms, AlarmBook.nextInClock(now))) break
+        }
         if (alarms == null || !isWhole(alarms, AlarmBook.nextInClock(now))) {
             inClock = null
             return "I couldn't read the full list in Clock. ${AlarmBook.summary(now, day)} Tap Open Clock to see the rest."
