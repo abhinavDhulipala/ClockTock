@@ -21,7 +21,9 @@ install over it and keep your timers.
 
 Android has no way to ask Clock for its alarms, so ClockTock reads them off Clock's screen using the
 Accessibility permission. It does this only when you ask, only in Clock, and it never taps anything.
-The list isn't saved or sent anywhere. Everything else works without this permission.
+It keeps the list on the phone and answers later questions from it, without opening Clock, until
+Clock is opened again (where alarms may have changed), ClockTock sets an alarm, or a day has passed.
+Everything else works without this permission.
 
 Android blocks this permission for apps installed from a file until you unlock it:
 

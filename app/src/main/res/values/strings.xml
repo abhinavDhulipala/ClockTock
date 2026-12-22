@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">ClockTock</string>
     <string name="clock_reader_summary">Lets ClockTock list every alarm in Google Clock</string>
-    <string name="clock_reader_description">When you ask about your alarms, ClockTock opens Google Clock, reads the alarms on screen, and comes back. It does this only when you ask, reads only the Clock app, and never taps anything. The list is not saved or sent anywhere.</string>
+    <string name="clock_reader_description">When you ask about your alarms, ClockTock opens Google Clock, reads the alarms on screen, and comes back. It reads only the Clock app, only when you ask, and never taps anything. It keeps the list on your phone to answer later questions, until Clock is opened again.</string>
 </resources>

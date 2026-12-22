@@ -12,8 +12,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
-class ClockList(val alarms: List<ClockAlarm>, val checkedAt: ZonedDateTime)
-
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val nano = Nano()
     private val speech = Speech(
@@ -42,10 +40,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var thinking by mutableStateOf(false)
         private set
     var listening by mutableStateOf(false)
-        private set
-
-    /** Clock's full alarm list, when the user last asked for it. Kept only in memory. */
-    var inClock by mutableStateOf<ClockList?>(null)
         private set
 
     /** Called whenever the app comes to the front, so a fixed or updated model is picked up. */
@@ -92,12 +86,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         for (plan in plans) {
             if (plan is AlarmPlan.Ready) {
                 replies += AlarmBook.set(plan.alarm, open)
-                inClock = null // out of date now
+                ClockCache.forget() // out of date now
             }
             if (plan is AlarmPlan.Refuse) replies += plan.why
         }
         forAlarms.find { it.action == Action.LIST_ALARMS }?.let {
-            replies += if (ClockReader.isAllowed) readClock(it.day)
+            replies += if (ClockReader.isAllowed) answerFromClock(it.day)
             else AlarmBook.summary(now, it.day) + " There may be more in Clock. To list them, tap “See every alarm in Clock”."
         }
         if (forAlarms.any { it.action == Action.CANCEL_ALARM }) {
@@ -105,6 +99,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         return Outcome(TimerStore.timers.value, replies.joinToString(" "))
     }
+
+    /** Answers from the list read last time if it is still current, so Clock doesn't have to open. */
+    private suspend fun answerFromClock(day: String): String {
+        val now = ZonedDateTime.now()
+        val saved = ClockCache.current(now, AlarmBook.nextInClock(now)) ?: return readClock(day)
+        return describe(saved.alarms, day, now)
+    }
+
+    private fun describe(alarms: List<ClockAlarm>, day: String, now: ZonedDateTime) =
+        if (day.isEmpty()) describeClock(alarms) else describeDay(alarms, day, now)
 
     private suspend fun readClock(day: String = ""): String {
         var now = ZonedDateTime.now()
@@ -116,11 +120,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (alarms != null && isWhole(alarms, AlarmBook.nextInClock(now))) break
         }
         if (alarms == null || !isWhole(alarms, AlarmBook.nextInClock(now))) {
-            inClock = null
+            ClockCache.forget()
             return "I couldn't read the full list in Clock. ${AlarmBook.summary(now, day)} Tap Open Clock to see the rest."
         }
-        inClock = ClockList(alarms, now)
-        return if (day.isEmpty()) describeClock(alarms) else describeDay(alarms, day, now)
+        ClockCache.save(alarms, now)
+        return describe(ClockCache.list.value?.alarms ?: alarms, day, now)
     }
 
     fun checkClock() {
