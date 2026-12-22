@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SATURDAY
 import java.time.DayOfWeek.SUNDAY
@@ -11,6 +12,16 @@ import java.time.DayOfWeek.WEDNESDAY
 import java.time.ZonedDateTime
 
 class AlarmsTest {
+    @Test fun `reads day ranges`() {
+        val weekdays = DayOfWeek.entries.toSet() - DayOfWeek.SATURDAY - DayOfWeek.SUNDAY
+        assertEquals(weekdays, daysIn("Mon-Fri"))
+        assertEquals(weekdays, daysIn("Monday to Friday"))
+        assertEquals(setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), daysIn("Sun Sat"))
+        assertEquals(setOf(DayOfWeek.FRIDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY, DayOfWeek.MONDAY), daysIn("Fri–Mon"))
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), daysIn("[\"mon\",\"wed\"]"))
+        assertEquals(setOf(DayOfWeek.FRIDAY), daysIn("Friday"))
+    }
+
     /** A Tuesday. */
     private val now = ZonedDateTime.parse("2026-12-15T21:00-08:00[America/Los_Angeles]")
 

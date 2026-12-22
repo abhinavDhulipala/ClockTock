@@ -148,21 +148,23 @@ private fun Alarms(
     vm: MainViewModel, alarms: List<Alarm>, second: Long, onOpenClock: () -> Unit, onAllowReading: () -> Unit,
 ) {
     val canRead = remember(second) { ClockReader.isAllowed }
-    val inClock = vm.inClock
+    val inClock by ClockCache.list.collectAsState()
     Column(Modifier.padding(start = 20.dp, top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Alarms", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (canRead) TextButton(vm::checkClock, enabled = !vm.thinking) { Text("Check Clock") }
             TextButton(onOpenClock) { Text("Open Clock") }
         }
-        if (canRead && inClock != null) AlarmsInClock(inClock) else AlarmsSetHere(alarms, second)
+        if (canRead && inClock != null) AlarmsInClock(inClock!!) else AlarmsSetHere(alarms, second)
         if (!canRead) AllowReading(onAllowReading)
     }
 }
 
 @Composable
 private fun AlarmsInClock(list: ClockList) {
-    val at = clockTime(list.checkedAt.hour, list.checkedAt.minute)
+    val now = ZonedDateTime.now()
+    val at = clockTime(list.checkedAt.hour, list.checkedAt.minute) +
+        if (list.checkedAt.toLocalDate() == now.toLocalDate()) "" else " " + dayName(list.checkedAt, now).removePrefix("on ")
     Text(
         if (list.alarms.isEmpty()) "None in Clock at $at" else "Everything in Clock at $at",
         style = MaterialTheme.typography.bodyMedium,
@@ -188,8 +190,9 @@ private fun AllowReading(onAllow: () -> Unit) {
             Text(
                 "Android doesn't share Clock's alarms with other apps, so ClockTock has to read them off the screen. " +
                     "That needs the Accessibility permission, which Android will warn you about because it can see " +
-                    "any app.\n\nClockTock only uses it when you ask about alarms. It opens Clock, scrolls the list " +
-                    "and comes back. It never taps anything, and the list isn't saved or sent anywhere.\n\n" +
+                    "any app.\n\nClockTock only reads Clock, and only when you ask about alarms. The first time, and " +
+                    "whenever Clock has been opened since, it opens Clock, scrolls the list and comes back. Otherwise " +
+                    "it answers from the list it read last. It never taps anything, and the list stays on your phone.\n\n" +
                     "On the next screen, choose ClockTock and turn it on.\n\nIf it says “App was denied access”, " +
                     "open ClockTock's App info, tap the three dots, choose “Allow restricted settings”, and try again."
             )

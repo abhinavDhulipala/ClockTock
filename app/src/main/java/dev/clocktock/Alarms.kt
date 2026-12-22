@@ -84,12 +84,29 @@ fun dateOf(day: String, now: ZonedDateTime): LocalDate {
 private fun occurrences(hour: Int, minute: Int, now: ZonedDateTime) =
     (0L..7L).map { now.toLocalDate().plusDays(it).atTime(hour, minute).atZone(now.zone) }.filter { it > now }
 
-/** The days named in text like "mon, wed", "weekdays" or "every day". */
-fun daysIn(text: String): Set<DayOfWeek> = when {
-    "weekday" in text -> WEEKDAYS
-    "weekend" in text -> WEEKEND
-    Regex("""\b(day|everyday|daily)\b""").containsMatchIn(text) -> DayOfWeek.entries.toSet()
-    else -> DayOfWeek.entries.filter { Regex("\\b" + it.name.take(3).lowercase()).containsMatchIn(text) }.toSet()
+private const val DAY = """(mon|tue|wed|thu|fri|sat|sun)[a-z]*"""
+private val DAY_RANGE = Regex("""\b$DAY\s*(?:-|–|to|through|thru)\s*$DAY""")
+
+private fun dayCalled(prefix: String) = DayOfWeek.entries.first { it.name.lowercase().startsWith(prefix) }
+
+/** The days named in text like "mon, wed", "Mon-Fri", "weekdays" or "every day". */
+fun daysIn(text: String): Set<DayOfWeek> {
+    val lower = text.lowercase()
+    return when {
+        "weekday" in lower -> WEEKDAYS
+        "weekend" in lower -> WEEKEND
+        Regex("""\b(day|everyday|daily)\b""").containsMatchIn(lower) -> DayOfWeek.entries.toSet()
+        else -> {
+            // Clock writes "Mon-Fri" and "Monday to Friday" for weekdays.
+            val ranges = DAY_RANGE.findAll(lower).flatMap { match ->
+                val first = dayCalled(match.groupValues[1])
+                val length = (dayCalled(match.groupValues[2]).value - first.value + 7) % 7
+                (0..length).map { first.plus(it.toLong()) }
+            }
+            val named = DayOfWeek.entries.filter { Regex("\\b" + it.name.take(3).lowercase()).containsMatchIn(lower) }
+            (ranges + named).toSet()
+        }
+    }
 }
 
 fun parseAlarm(item: JSONObject, label: String): AlarmRequest {

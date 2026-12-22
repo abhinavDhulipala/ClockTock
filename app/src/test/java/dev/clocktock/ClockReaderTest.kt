@@ -71,6 +71,42 @@ class ClockReaderTest {
         )
     }
 
+    /** One card as Google Clock 9.3 on a Pixel 10 Pro XL shows it, from a capture on 21 Dec 2026. */
+    @Test fun `reads Clock 9_3`() {
+        fun card(header: ScreenNode, time: String, on: Boolean) = box(
+            box(box(header), text(""), text("$time\u200aAM", "$time\u200aAM"), switch(on, "$time AM alarm")),
+        )
+        val screen = box(
+            box(text("Alarms"), text("", "More options")),
+            box(
+                card(text("Not scheduled"), "6:15", on = false),
+                card(text("Mon-Fri", "Monday to Friday"), "8:30", on = true),
+                card(text("Friday"), "10:20", on = true),
+            ),
+            box(text("", "Alarms"), text("", "World Clock"), text("", "Timers")),
+        )
+        val alarms = parseClock(screen)
+        assertEquals(listOf("6:15 AM", "8:30 AM", "10:20 AM"), alarms.map { clockTime(it.hour, it.minute) })
+        assertEquals("You have 1 alarm tomorrow: 8:30 AM.", describeDay(alarms, "tomorrow", tuesdayNight))
+        assertEquals("You have 2 alarms on Friday: 8:30 AM; 10:20 AM.", describeDay(alarms, "friday", tuesdayNight))
+    }
+
+    @Test fun `a saved list names dates, not today or tomorrow`() {
+        val saved = listOf(gym, work).map { it.withDate(tuesdayNight) }
+        assertEquals(listOf("Wed, Dec 16", "Mon, Tue, Wed, Thu, Fri"), saved.map { it.schedule })
+        assertEquals("still right the next morning", "You have 1 alarm today: 6:45 AM (gym). Turned off: 8:30 AM.",
+            describeDay(saved, "today", tuesdayNight.plusHours(9)))
+        assertEquals("and gone once it has rung", "You have no alarms today.", describeDay(saved, "today", tuesdayNight.plusHours(10)).substringBefore(" Turned"))
+    }
+
+    @Test fun `trusts a saved list only while it agrees with Android`() {
+        val list = ClockList(listOf(gym, work), tuesdayNight)
+        val gymTime = tuesdayNight.plusDays(1).withHour(6).withMinute(45)
+        assertEquals(true, isCurrent(list, tuesdayNight.plusHours(1), gymTime))
+        assertEquals("next alarm is one it doesn't have", false, isCurrent(list, tuesdayNight.plusHours(1), gymTime.plusMinutes(5)))
+        assertEquals("a day old", false, isCurrent(list, tuesdayNight.plusHours(25), null))
+    }
+
     @Test fun `notices a list that can't be right`() {
         val next = tuesdayNight.plusDays(1).withHour(6).withMinute(45)
         assertEquals(true, isWhole(listOf(work, gym), next))

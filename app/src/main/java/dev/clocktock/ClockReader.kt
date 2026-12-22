@@ -193,7 +193,10 @@ class ClockReader : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    /** Only Clock's events arrive here. Clock opened by anyone else means its saved list may be out of date. */
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.packageName == CLOCK && System.currentTimeMillis() > readingUntil) ClockCache.forget()
+    }
     override fun onInterrupt() = Unit
 
     private fun clockScreen(): AccessibilityNodeInfo? = rootInActiveWindow?.takeIf { it.packageName == CLOCK }
@@ -243,11 +246,15 @@ class ClockReader : AccessibilityService() {
         private const val MAX_PAGES = 30
         private var instance: ClockReader? = null
 
+        /** Clock's events up to this time come from ClockTock's own reading, including some that arrive late. */
+        @Volatile private var readingUntil = 0L
+
         val isAllowed get() = instance != null
 
         /** Opens Clock, reads every alarm, and comes back. Null if Clock could not be read. */
         suspend fun read(open: (Intent) -> Unit): List<ClockAlarm>? {
             val reader = instance ?: return null
+            readingUntil = Long.MAX_VALUE
             try {
                 open(Intent(AlarmClock.ACTION_SHOW_ALARMS).setPackage(CLOCK))
             } catch (_: ActivityNotFoundException) {
@@ -256,6 +263,7 @@ class ClockReader : AccessibilityService() {
             return try {
                 reader.readAll()
             } finally {
+                readingUntil = System.currentTimeMillis() + 2000
                 reader.startActivity(
                     Intent(reader, MainActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

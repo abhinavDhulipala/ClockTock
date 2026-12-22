@@ -21,7 +21,9 @@ install over it and keep your timers.
 
 Android has no way to ask Clock for its alarms, so ClockTock reads them off Clock's screen using the
 Accessibility permission. It does this only when you ask, only in Clock, and it never taps anything.
-The list isn't saved or sent anywhere. Everything else works without this permission.
+It keeps the list on the phone and answers later questions from it, without opening Clock, until
+Clock is opened again (where alarms may have changed), ClockTock sets an alarm, or a day has passed.
+Everything else works without this permission.
 
 Android blocks this permission for apps installed from a file until you unlock it:
 
@@ -30,20 +32,20 @@ Android blocks this permission for apps installed from a file until you unlock i
 2. Open Settings > Apps > ClockTock, tap the three dots, and choose **Allow restricted settings**.
 3. Repeat step 1 and turn ClockTock on.
 
-### Opening it by holding Home
+### Opening it as the assistant
 
-ClockTock can be your phone's digital assistant, so that holding Home opens it already listening.
-This replaces Gemini there, and "Hey Google" stops working. Gemini itself is still in its app.
+ClockTock can be your phone's digital assistant, so that holding the power button opens it already
+listening. This replaces Gemini there, and "Hey Google" stops working. Gemini itself is still in its
+app.
 
 1. Settings > Apps > Default apps > Digital assistant app > Default digital assistant app: choose
    **ClockTock**.
-2. Pixels use holding Home for Circle to Search. To turn that off, go to Settings > System >
-   Navigation mode, tap the gear, and turn off **Hold Home to search** (or **Hold handle to search**
-   with gesture navigation).
-3. Android warns that an assistant can read your screen. ClockTock doesn't use that, so on the
-   Digital assistant app page you can turn off **Use text from screen** and **Use screenshot**.
-4. Optional: to open it with the power button too, go to Settings > System > Gestures > Press & hold
-   power button and choose **Digital assistant**.
+2. Android warns that an assistant can read your screen. ClockTock doesn't use that, so on the
+   same page you can turn off **Use text from screen** and **Use screenshot**.
+3. Settings > System > Gestures > Press & hold power button: choose **Digital assistant**.
+
+With gesture navigation, swiping up from a bottom corner opens it too. Holding Home doesn't: on
+Pixels that only opens Circle to Search, and does nothing when Circle to Search is off.
 
 ## Build
 

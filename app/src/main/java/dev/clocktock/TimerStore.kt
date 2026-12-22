@@ -24,6 +24,7 @@ class ClockTockApp : Application() {
         super.onCreate()
         TimerStore.init(this)
         AlarmBook.init(this)
+        ClockCache.init(this)
     }
 }
 
