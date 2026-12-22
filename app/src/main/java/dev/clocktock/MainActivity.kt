@@ -18,6 +18,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,9 @@ import androidx.compose.runtime.setValue
 class MainActivity : ComponentActivity() {
     private val vm by viewModels<MainViewModel>()
     private var canRing by mutableStateOf(true)
+
+    /** Set when ClockTock was opened as the assistant, so it should start listening once it can. */
+    private var listenWhenReady by mutableStateOf(false)
 
     private val askToNotify = registerForActivityResult(RequestPermission()) { canRing = it }
     private val askForMic = registerForActivityResult(RequestPermission()) { granted ->
@@ -37,12 +41,30 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
             askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        if (savedInstanceState == null) listenWhenReady = intent.isAssist
         setContent {
+            LaunchedEffect(listenWhenReady, vm.model) {
+                when {
+                    !listenWhenReady -> Unit
+                    vm.model == ModelState.Ready -> {
+                        listenWhenReady = false
+                        if (!vm.listening) toggleMic()
+                    }
+                    vm.model is ModelState.Unavailable -> listenWhenReady = false // the reply says why
+                }
+            }
             MaterialTheme(if (isSystemInDarkTheme()) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)) {
                 AssistantScreen(vm, canRing, ::toggleMic, ::openNotificationSettings, ::openClock, ::openAccessibilitySettings)
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.isAssist) listenWhenReady = true
+    }
+
+    private val Intent.isAssist get() = action == Intent.ACTION_ASSIST
 
     override fun onResume() {
         super.onResume()
